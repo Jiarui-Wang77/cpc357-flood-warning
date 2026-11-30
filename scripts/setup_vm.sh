@@ -39,8 +39,10 @@ fi
 set -a; . ./.env; set +a
 
 echo "==> 3/4 Mosquitto users (floodnode, floodcloud)"
+# rm first: newer mosquitto_passwd refuses "-c" on an existing file, so re-runs would fail
 sudo docker run --rm -v "$PWD/mosquitto/config:/mosquitto/config" eclipse-mosquitto:2 sh -c \
-  "mosquitto_passwd -b -c /mosquitto/config/passwd floodnode '$NODE_MQTT_PASS' && \
+  "rm -f /mosquitto/config/passwd && \
+   mosquitto_passwd -b -c /mosquitto/config/passwd floodnode '$NODE_MQTT_PASS' && \
    mosquitto_passwd -b /mosquitto/config/passwd floodcloud '$CLOUD_MQTT_PASS'"
 
 echo "==> 4/4 Start the stack"
