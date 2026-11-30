@@ -8,6 +8,7 @@
 #   cloud-mqtt-pass  password the cloud services use   (floodcloud)
 # The script clones the repository (retrying until it exists), writes
 # cloud/.env from the metadata on first boot and runs scripts/setup_vm.sh.
+#   demo-minutes     optional: run the node simulator on the VM for N minutes
 # Progress: /var/log/floodwatch-setup.log and the VM's serial console.
 
 exec > >(tee -a /var/log/floodwatch-setup.log) 2>&1
@@ -46,4 +47,16 @@ if bash scripts/setup_vm.sh; then
   echo "FLOODWATCH_SETUP_DONE $(date -u)"
 else
   echo "FLOODWATCH_SETUP_FAILED $(date -u)"
+  exit 1
+fi
+
+# Optional demo data: two simulated nodes publish through the real broker (auth + ACL)
+DEMO_MIN="$(md demo-minutes)"
+if [ -n "$DEMO_MIN" ] && [ "$DEMO_MIN" -gt 0 ] 2>/dev/null; then
+  SIM_PASS="$(grep '^NODE_MQTT_PASS=' cloud/.env | cut -d= -f2)"
+  docker rm -f floodwatch-sim >/dev/null 2>&1 || true
+  docker run -d --rm --name floodwatch-sim --network cloud_default \
+    -v "$DIR/simulator:/sim:ro" python:3.12-slim \
+    sh -c "pip install -q paho-mqtt==2.2.0 && timeout ${DEMO_MIN}m python /sim/sim_nodes.py --host mosquitto --password $SIM_PASS"
+  echo "FLOODWATCH_DEMO_STARTED for $DEMO_MIN minutes"
 fi

@@ -5,6 +5,7 @@ Contributes to **UN Sustainable Development Goal 11, target 11.5**: reduce death
 
 FloodWatch monitors the water level in urban monsoon drains at two points along the same drain. Each point is a NodeMCU ESP8266 with an ultrasonic level sensor, a rain sensor and a temperature/humidity sensor. Every node raises a local alarm (LEDs, buzzer, servo flood gate) even without internet, and streams its readings over MQTT to a cloud VM. In the cloud, the readings are analysed for **rate of rise**, **time-to-danger** and **upstream → downstream propagation**. As a result, the downstream area gets a warning *before* its own water level becomes dangerous. A live web dashboard shows every node, the history, alerts and statistics, and lets an operator control the gate and the buzzer remotely.
 
+![FloodWatch dashboard during a simulated storm](docs/dashboard.jpg)
 
 ## Features
 
@@ -127,7 +128,7 @@ The stack fits the **Compute Engine free tier**: one `e2-micro` VM in `us-centra
 
 - `e2-micro` in `us-central1-a`, an Ubuntu 24.04 LTS boot disk on a 30 GB standard persistent disk, no backups, network tag `floodwatch`
 - **Advanced → Automation → Startup script**: paste the content of `scripts/gce_startup.sh`
-- **Advanced → Metadata**: add `repo-url` (this repository's `.git` URL), plus `node-mqtt-pass` and `cloud-mqtt-pass` (passwords of your choice)
+- **Advanced → Metadata**: add `repo-url` (this repository's `.git` URL), plus `node-mqtt-pass` and `cloud-mqtt-pass` (passwords of your choice). Optionally add `demo-minutes` (for example `20`): the VM then runs the two simulated nodes for that long after every boot, which is handy for a demo without hardware
 
 On boot, the VM clones the repository and runs `setup_vm.sh` by itself. It logs its progress to `/var/log/floodwatch-setup.log` and to the serial console.
 
