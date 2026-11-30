@@ -1,0 +1,262 @@
+# FloodWatch: IoT Flash-Flood Early Warning for Urban Drains
+
+CPC357 IoT Architecture & Smart Applications, Universiti Sains Malaysia.
+Contributes to **UN Sustainable Development Goal 11, target 11.5**: reduce deaths, the number of people affected and the economic losses caused by disasters, including water-related disasters.
+
+FloodWatch monitors the water level in urban monsoon drains at two points along the same drain. Each point is a NodeMCU ESP8266 with an ultrasonic level sensor, a rain sensor and a temperature/humidity sensor. Every node raises a local alarm (LEDs, buzzer, servo flood gate) even without internet, and streams its readings over MQTT to a cloud VM. In the cloud, the readings are analysed for **rate of rise**, **time-to-danger** and **upstream → downstream propagation**. As a result, the downstream area gets a warning *before* its own water level becomes dangerous. A live web dashboard shows every node, the history, alerts and statistics, and lets an operator control the gate and the buzzer remotely.
+
+
+## Features
+
+- **Edge alarm with hysteresis**: three levels (NORMAL / WARNING / DANGER) shown with green, yellow and red LEDs and a buzzer pattern. The servo gate closes automatically at DANGER. All of this keeps working when Wi-Fi or the cloud is down.
+- **Accurate level sensing**: each reading is the median of 5 ultrasonic pings, corrected for the speed of sound using the DHT22 temperature (v = 331.3 + 0.606·T m/s).
+- **MQTT with security**: username/password per role, a topic ACL (nodes may only publish their own data and read commands), retained status and a Last Will message for instant offline detection.
+- **Cloud analytics** (ingestor):
+  - least-squares rise rate over the last 3 minutes
+  - estimated minutes until the danger level
+  - a risk level that combines the water level, the trend, rain and the state of the upstream node
+  - hysteresis and a minimum hold time, so alerts do not flap
+- **Dashboard**:
+  - city-wide status banner, plus a card per node with a level gauge, trend, time-to-danger, rain, air conditions and gate state
+  - live and 24-hour charts, an alert log that explains *why*, 24-hour statistics and CSV export
+- **Remote control**: gate auto/open/close, mute buzzer, test alarm. Every command is sent over MQTT (QoS 1) and recorded in an audit log.
+- **Simulator** for testing and demos without hardware, and an automated test suite (unit, integration and end-to-end with a real broker).
+
+## Architecture
+
+![System architecture](docs/architecture.svg)
+
+| Layer | Components |
+|---|---|
+| Perception / edge | 2 × NodeMCU ESP8266, HC-SR04, MH-RD rain plate + LM393, DHT22, LEDs, buzzer, SG90 servo |
+| Network | Wi-Fi 2.4 GHz, MQTT 3.1.1 on port 1883, JSON payloads |
+| Cloud / processing | GCP Compute Engine e2-micro VM, Docker Compose: Eclipse Mosquitto 2, Python ingestor, MongoDB 7, Flask web app |
+| Application | Web dashboard (desktop and mobile), REST API, CSV export |
+
+### MQTT topics
+
+| Topic | Direction | QoS | Payload |
+|---|---|---|---|
+| `flood/<node>/telemetry` | node → cloud | 0 | reading every 5 s or on any change (see below) |
+| `flood/<node>/status` | node → cloud | 1, retained | `{"node":"upstream","online":true,"ip":"…","fw":"1.0.0"}`; the Last Will sends `online:false` |
+| `flood/<node>/cmd` | cloud → node | 1 | `{"cmd":"gate","value":"open\|close\|auto"}`, `{"cmd":"mute","minutes":10}`, `{"cmd":"unmute"}`, `{"cmd":"test"}` |
+
+Example telemetry:
+
+```json
+{"node":"upstream","name":"Upstream drain","seq":812,"uptime_s":4061,
+ "distance_cm":17.6,"level_cm":12.4,"level_pct":41.3,"rain_raw":402,"rain_pct":61,"raining":true,
+ "temp_c":28.9,"hum_pct":86.0,"state":"WARNING","gate":"open","gate_mode":"auto","muted":false,
+ "rssi":-61,"cfg":{"height_cm":30,"warn_cm":10,"danger_cm":18}}
+```
+
+## Hardware
+
+| Part | Qty | Why it was chosen |
+|---|---|---|
+| NodeMCU V3 (ESP8266, ESP-12E) | 2 | Built-in Wi-Fi, 3.3 V logic, enough GPIO; one board per monitoring point |
+| HC-SR04 ultrasonic sensor | 2 | Non-contact level measurement: nothing touches dirty drain water, 2–400 cm range, about 3 mm resolution |
+| MH-RD rain plate + LM393 board | 1 per node | Detects rain onset and intensity, the cause of flash floods, minutes before the level rises |
+| DHT22 | 1 per node | Temperature for speed-of-sound correction of the ultrasonic reading, plus humidity context |
+| Green / yellow / red LED + 220 Ω | 3 per node | Clear local warning that anyone can understand |
+| Buzzer module | 1 per node | Audible alarm for people nearby |
+| SG90 micro servo | 1 per node | Prototype of an automatic flood gate / culvert barrier |
+| 1 kΩ + 2 kΩ resistors | 1 set per node | Voltage divider: the HC-SR04 echo is 5 V, the ESP8266 accepts 3.3 V |
+| Breadboard, jumper wires, USB cable | — | Prototyping and power |
+
+### Wiring
+
+![Wiring diagram](docs/wiring.svg)
+
+| Part | Pin | NodeMCU |
+|---|---|---|
+| HC-SR04 | VCC / TRIG / ECHO / GND | VU (5 V) / D5 / **D6 through 1 kΩ, with 2 kΩ from D6 to GND** / G |
+| Rain board | VCC / GND / AO | 3V / G / A0 |
+| DHT22 | + / out / − | 3V / D4 / G |
+| SG90 servo | red / orange / brown | VU (5 V) / D1 / G |
+| Buzzer module | VCC / I/O / GND | 3V / D2 / G |
+| LEDs (+220 Ω to GND) | green / yellow / red | D0 / D7 / D8 |
+
+Pins were chosen to be boot-safe: D3, D4 and D8 are ESP8266 strapping pins, so only parts that keep them in the right state at power-up are connected there.
+
+## Repository layout
+
+```
+firmware/
+  hardware_test/      wiring check and calibration sketch (no network)
+  flood_node/         node firmware: flood_node.ino, config.h, secrets.example.h
+cloud/
+  docker-compose.yml  Mosquitto + MongoDB + ingestor + web
+  mosquitto/config/   broker config and ACL
+  ingestor/           MQTT -> analytics -> MongoDB (analytics.py, ingestor.py)
+  web/                Flask REST API + dashboard (templates/, static/)
+simulator/            sim_nodes.py: two virtual nodes in a rain storm
+scripts/setup_vm.sh   one-shot cloud VM setup
+scripts/gce_startup.sh  VM startup script: clone + setup with no SSH
+tests/                pytest suite + end-to-end test with a real broker
+docs/                 architecture and wiring diagrams, screenshots
+```
+
+## Setup
+
+### 1. Cloud (Google Cloud Platform)
+
+The stack fits the **Compute Engine free tier**: one `e2-micro` VM in `us-central1`, `us-west1` or `us-east1`, with a 30 GB standard disk. The setup script adds swap and MongoDB uses a small cache, so 1 GB of RAM is enough. Latency from Malaysia (about 200 ms) does not matter for 5-second telemetry.
+
+1. Open **Cloud Shell**, the `>_` icon in the Google Cloud console, and create the VM and the firewall rule:
+   ```bash
+   gcloud services enable compute.googleapis.com
+   gcloud compute instances create floodwatch-vm --zone=us-central1-a --machine-type=e2-micro \
+     --image-family=ubuntu-2404-lts-amd64 --image-project=ubuntu-os-cloud \
+     --boot-disk-size=30GB --boot-disk-type=pd-standard --tags=floodwatch
+   gcloud compute firewall-rules create floodwatch-allow --allow=tcp:80,tcp:1883 \
+     --target-tags=floodwatch --description="FloodWatch dashboard (80) and MQTT (1883)"
+   ```
+2. Install the stack on the VM:
+   ```bash
+   gcloud compute ssh floodwatch-vm --zone=us-central1-a --command \
+     "git clone https://github.com/<your-account>/cpc357-flood-warning.git && cd cpc357-flood-warning && bash scripts/setup_vm.sh"
+   ```
+   The script adds swap, installs Docker, generates random MQTT passwords in `cloud/.env`, creates the broker users and starts the four containers. At the end it prints the dashboard URL, and the `MQTT_HOST` / `MQTT_PASS` values for the firmware. To see these values again later:
+   ```bash
+   gcloud compute ssh floodwatch-vm --zone=us-central1-a --command "cat cpc357-flood-warning/cloud/.env"
+   ```
+3. Open `http://<VM external IP>/` to see the dashboard.
+
+**Without Cloud Shell or SSH (console only).** Create the firewall rule under **VPC network → Firewall** (target tag `floodwatch`, source `0.0.0.0/0`, TCP `80,1883`). Then create the VM under **Compute Engine → Create instance** with these settings:
+
+- `e2-micro` in `us-central1-a`, an Ubuntu 24.04 LTS boot disk on a 30 GB standard persistent disk, no backups, network tag `floodwatch`
+- **Advanced → Automation → Startup script**: paste the content of `scripts/gce_startup.sh`
+- **Advanced → Metadata**: add `repo-url` (this repository's `.git` URL), plus `node-mqtt-pass` and `cloud-mqtt-pass` (passwords of your choice)
+
+On boot, the VM clones the repository and runs `setup_vm.sh` by itself. It logs its progress to `/var/log/floodwatch-setup.log` and to the serial console.
+
+The VM's external IP is ephemeral: it stays the same while the VM runs, but can change after a stop/start. If it changes, update `MQTT_HOST` in the firmware, or reserve a static IP.
+
+To protect the dashboard with a login, set `DASHBOARD_PASSWORD` in `cloud/.env` and run `sudo docker compose up -d` in `cloud/` again. To use MongoDB Atlas instead of the local container, set `MONGO_URI`. If you prefer a faster VM closer to Malaysia, use `--zone=asia-southeast1-b --machine-type=e2-small --boot-disk-type=pd-balanced`; this one is billed per hour.
+
+### 2. Arduino IDE (on your computer)
+
+1. Install **Arduino IDE 2.x**.
+2. In **File → Preferences → Additional boards manager URLs**, add
+   `https://arduino.esp8266.com/stable/package_esp8266com_index.json`.
+3. In **Boards Manager**, install **esp8266 by ESP8266 Community** (tested with 3.1.2).
+4. In **Library Manager**, install:
+   - **PubSubClient** by Nick O'Leary (2.8.0)
+   - **ArduinoJson** by Benoit Blanchon (7.4.x)
+   - **DHT sensor library** by Adafruit (1.4.x), together with its dependency **Adafruit Unified Sensor**
+5. Select **Tools → Board → NodeMCU 1.0 (ESP-12E Module)** and the board's COM port. If no port appears, install the CH340 USB driver (or CP210x for boards with a CP2102 chip).
+
+### 3. Hardware test and calibration
+
+1. Wire one node as in the diagram above. Open `firmware/hardware_test/hardware_test.ino` and upload it. Open the Serial Monitor at **115200** baud.
+2. Check the outputs:
+   - LEDs light in turn and the servo sweeps.
+   - The buzzer test tells you which `BUZZER_ACTIVE_LOW` / `BUZZER_USE_TONE` setting to use.
+3. Check the inputs:
+   - Move your hand under the HC-SR04: the distance should change.
+   - Touch the rain plate with a wet finger: `rain_raw` drops.
+   - The DHT22 shows the temperature and humidity.
+4. Measure **SENSOR_HEIGHT_CM**: the distance from the sensor face to the bottom of the empty container or drain. Note the dry and wet `rain_raw` values.
+
+### 4. Node firmware
+
+1. In `firmware/flood_node/`, copy `secrets.example.h` to `secrets.h` and fill in:
+   - the Wi-Fi name and password (2.4 GHz only)
+   - `MQTT_HOST` and `MQTT_PASS`, using the values printed by `setup_vm.sh`
+   - `NODE_ID`: `"upstream"` on board 1 and `"downstream"` on board 2
+2. Edit `config.h`:
+   - `SENSOR_HEIGHT_CM`, `LEVEL_WARN_CM`, `LEVEL_DANGER_CM`
+   - `RAIN_WET_THRESHOLD`
+   - the buzzer setting
+3. Upload `flood_node.ino` to each board. The Serial Monitor shows `[MQTT] ... OK` followed by a `[PUB ok]` line every 5 seconds, and the node appears on the dashboard.
+
+### 5. Simulator (optional)
+
+The simulator lets you test the cloud and the dashboard without hardware, or run one real board next to one virtual node:
+
+```bash
+pip install -r simulator/requirements.txt
+python simulator/sim_nodes.py --host <VM_IP> --password <NODE_MQTT_PASS>            # both nodes
+python simulator/sim_nodes.py --host <VM_IP> --password <...> --nodes downstream     # only one
+```
+
+## Tests
+
+```bash
+pip install pytest mongomock flask paho-mqtt pymongo
+pytest -q tests                 # 21 unit + integration tests (no broker or database needed)
+python tests/e2e_local.py       # end-to-end with a real Mosquitto (needs mosquitto + mosquitto_passwd)
+```
+
+The end-to-end test checks:
+
+- both nodes come online
+- a dashboard command reaches the node and changes the gate
+- the ACL blocks a node from reading telemetry
+- a wrong password is rejected
+- the upstream node reaches DANGER
+- the downstream node is warned while its own level is still below the warning threshold
+- alerts do not flap
+- history is stored
+
+## Dependencies
+
+| Where | Dependency | Version |
+|---|---|---|
+| Firmware | ESP8266 Arduino core | 3.1.2 |
+| | PubSubClient | 2.8.0 |
+| | ArduinoJson | 7.4.x |
+| | DHT sensor library + Adafruit Unified Sensor | 1.4.x / 1.1.x |
+| | Servo (bundled with the ESP8266 core) | — |
+| Cloud | Docker Engine + Compose plugin | 24+ |
+| | eclipse-mosquitto | 2 |
+| | mongo | 7 |
+| | Python | 3.12 (containers) |
+| | paho-mqtt / pymongo / Flask / Gunicorn | 2.2.0 / 4.20.2 / 3.1.3 / 27.0.1 |
+| Dashboard | Chart.js (bundled in `cloud/web/static/vendor`, MIT licence) | 4.6.2 |
+| Tests | pytest, mongomock, Mosquitto 2.0 | — |
+
+## Configuration reference
+
+| File | Setting | Meaning |
+|---|---|---|
+| `config.h` | `SENSOR_HEIGHT_CM` | sensor face to the bottom of the empty channel |
+| | `LEVEL_WARN_CM`, `LEVEL_DANGER_CM`, `HYSTERESIS_CM` | local alarm thresholds |
+| | `RAIN_WET_THRESHOLD` | raw A0 value below which it counts as raining |
+| | `BUZZER_ACTIVE_LOW`, `BUZZER_USE_TONE` | buzzer module type |
+| | `PUBLISH_INTERVAL_MS` | telemetry period (default 5000) |
+| `cloud/.env` | `NODE_MQTT_PASS`, `CLOUD_MQTT_PASS` | broker passwords (generated by `setup_vm.sh`) |
+| | `DASHBOARD_PASSWORD` | turns on dashboard login |
+| | `NODE_LINKS` | water flow between nodes, e.g. `"upstream>downstream"` |
+| | `MONGO_URI` | use an external MongoDB such as Atlas |
+| ingestor env | `TREND_WINDOW_S`, `RISK_HOLD_S` | trend window (180 s) and minimum alert hold time (60 s) |
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| No COM port | Use a USB data cable and install the CH340 driver. |
+| `distance= NO ECHO` | Check the TRIG/ECHO pins and the divider. The HC-SR04 needs 5 V on VCC (VU pin). |
+| `[MQTT] failed (rc=-2)` | Wrong `MQTT_HOST`, or port 1883 is not open in the GCP firewall. |
+| `[MQTT] failed (rc=5)` | Wrong MQTT username or password. |
+| Node shows OFFLINE | Check that it is powered and on Wi-Fi. The dashboard marks a node offline after 30 s without data. |
+| Buzzer always on / never on | Swap `BUZZER_ACTIVE_LOW` (run `hardware_test` first). |
+| Board resets when the servo moves | Power from a good USB port or a 5 V supply; a 100–470 µF capacitor across the servo power helps. |
+
+## Security notes and limitations
+
+- MQTT runs on port 1883 with passwords and an ACL. For a real deployment, use TLS on port 8883 with an ESP32-class node, rotate the passwords, and put the dashboard behind HTTPS (for example a reverse proxy with Let's Encrypt).
+- MongoDB is reachable only on the internal Docker network.
+- The HC-SR04 is a prototype sensor. A field unit would use a waterproof ultrasonic sensor (such as the JSN-SR04T) in an IP65 enclosure, powered by solar.
+- The thresholds are for a tabletop container. In a real drain they come from the drain depth and historical flood data.
+
+## Team
+
+| Name | Matric no. |
+|---|---|
+| | |
+| | |
+| | |
+
+Demo video: <YouTube link>

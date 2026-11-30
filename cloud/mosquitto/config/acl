@@ -1,0 +1,10 @@
+# Least-privilege topic access
+# Field nodes may only publish their readings/status and read commands.
+user floodnode
+topic write flood/+/telemetry
+topic write flood/+/status
+topic read flood/+/cmd
+
+# Cloud services (ingestor + web) may read everything and send commands.
+user floodcloud
+topic readwrite flood/#

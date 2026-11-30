@@ -1,0 +1,46 @@
+# FloodWatch cloud stack: run on the cloud VM with  docker compose up -d --build
+services:
+  mosquitto:
+    image: eclipse-mosquitto:2
+    restart: unless-stopped
+    ports:
+      - "1883:1883"            # MQTT for the NodeMCU nodes
+    volumes:
+      - ./mosquitto/config:/mosquitto/config
+      - mosquitto-data:/mosquitto/data
+
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    command: ["--wiredTigerCacheSizeGB", "0.25"]   # small cache so it fits a 1 GB e2-micro
+    volumes:
+      - mongo-data:/data/db    # not published: only reachable inside this stack
+
+  ingestor:
+    build: ./ingestor
+    restart: unless-stopped
+    environment:
+      MQTT_HOST: mosquitto
+      MQTT_USER: floodcloud
+      MQTT_PASS: ${CLOUD_MQTT_PASS:?set CLOUD_MQTT_PASS in .env}
+      MONGO_URI: ${MONGO_URI:-mongodb://mongo:27017}
+      NODE_LINKS: ${NODE_LINKS:-upstream>downstream}
+    depends_on: [mosquitto, mongo]
+
+  web:
+    build: ./web
+    restart: unless-stopped
+    ports:
+      - "${WEB_PORT:-80}:8000"   # dashboard
+    environment:
+      MQTT_HOST: mosquitto
+      MQTT_USER: floodcloud
+      MQTT_PASS: ${CLOUD_MQTT_PASS:?set CLOUD_MQTT_PASS in .env}
+      MONGO_URI: ${MONGO_URI:-mongodb://mongo:27017}
+      DASHBOARD_USER: ${DASHBOARD_USER:-admin}
+      DASHBOARD_PASSWORD: ${DASHBOARD_PASSWORD:-}
+    depends_on: [mosquitto, mongo]
+
+volumes:
+  mosquitto-data:
+  mongo-data:

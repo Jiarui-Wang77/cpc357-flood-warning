@@ -1,0 +1,85 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>FloodWatch · Flash-flood early warning</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <svg class="logo" viewBox="0 0 32 32" aria-hidden="true">
+        <path d="M16 3 C16 3 6 14.5 6 20.5 A10 10 0 0 0 26 20.5 C26 14.5 16 3 16 3 Z" fill="currentColor"/>
+        <path d="M10 21 q3 -3 6 0 t6 0" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/>
+      </svg>
+      <div>
+        <h1>FloodWatch</h1>
+        <p>IoT flash-flood early warning for urban drains</p>
+      </div>
+    </div>
+    <div class="top-meta">
+      <span class="pill">UN SDG 11.5</span>
+      <span id="clock" class="clock">--:--:--</span>
+    </div>
+  </header>
+
+  <section id="banner" class="banner risk-unknown" role="status" aria-live="polite">
+    <div class="banner-main">
+      <span class="banner-title" id="banner-title">Connecting…</span>
+      <span class="banner-text" id="banner-text">Waiting for data from the cloud.</span>
+    </div>
+    <span class="banner-meta" id="banner-meta"></span>
+  </section>
+
+  <main>
+    <section id="nodes" class="nodes" aria-label="Monitoring points">
+      <div class="empty">Waiting for the first reading from a node…</div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div>
+          <h2>Water level</h2>
+          <p class="hint">Live readings with the warning and danger thresholds</p>
+        </div>
+        <div class="seg" id="range" role="group" aria-label="Time range">
+          <button data-min="15" class="active">15 min</button>
+          <button data-min="60">1 h</button>
+          <button data-min="360">6 h</button>
+          <button data-min="1440">24 h</button>
+        </div>
+      </div>
+      <div class="chart-box tall"><canvas id="levelChart" aria-label="Water level chart"></canvas></div>
+    </section>
+
+    <div class="grid2">
+      <section class="panel">
+        <div class="panel-head"><div><h2>Rain intensity</h2><p class="hint">From the rain-plate sensor at each node</p></div></div>
+        <div class="chart-box"><canvas id="rainChart" aria-label="Rain intensity chart"></canvas></div>
+      </section>
+      <section class="panel">
+        <div class="panel-head"><div><h2>Alert log</h2><p class="hint">Every change of risk level or connection</p></div></div>
+        <div class="table-wrap"><table id="alerts" class="table"><tbody><tr><td class="muted">No alerts yet</td></tr></tbody></table></div>
+      </section>
+    </div>
+
+    <section class="panel">
+      <div class="panel-head">
+        <div><h2>Last 24 hours</h2><p class="hint">Computed in the cloud from every stored reading</p></div>
+        <a class="btn ghost" href="/api/export.csv?hours=24">Download CSV</a>
+      </div>
+      <div class="table-wrap"><table id="stats" class="table"><tbody><tr><td class="muted">No data yet</td></tr></tbody></table></div>
+    </section>
+  </main>
+
+  <footer class="foot">
+    CPC357 IoT Architecture &amp; Smart Applications · NodeMCU ESP8266 → MQTT (Mosquitto) → MongoDB → Flask
+  </footer>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="{{ url_for('static', filename='vendor/chart.umd.min.js') }}"></script>
+  <script src="{{ url_for('static', filename='app.js') }}"></script>
+</body>
+</html>
