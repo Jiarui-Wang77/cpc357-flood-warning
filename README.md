@@ -211,7 +211,7 @@ The end-to-end test checks:
 | | DHT sensor library + Adafruit Unified Sensor | 1.4.x / 1.1.x |
 | | Servo (bundled with the ESP8266 core) | — |
 | Cloud | Docker Engine + Compose plugin | 24+ |
-| | eclipse-mosquitto | 2 |
+| | eclipse-mosquitto | 2.0.18 |
 | | mongo | 7 |
 | | Python | 3.12 (containers) |
 | | paho-mqtt / pymongo / Flask / Gunicorn | 2.2.0 / 4.20.2 / 3.1.3 / 27.0.1 |

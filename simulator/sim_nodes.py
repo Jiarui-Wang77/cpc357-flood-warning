@@ -134,7 +134,14 @@ class SimNode:
             print(f"[{self.id}] t={m:5.1f}min level={level:5.1f}cm rain={rain:3d}% {state}")
 
     def run(self, stop: threading.Event):
-        self.client.connect(self.args.host, self.args.port, keepalive=30)
+        self.client.reconnect_delay_set(1, 30)
+        while not stop.is_set():
+            try:
+                self.client.connect(self.args.host, self.args.port, keepalive=30)
+                break
+            except OSError as err:
+                print(f"[{self.id}] broker not reachable ({err}), retrying in 5 s")
+                stop.wait(5)
         self.client.loop_start()
         while not stop.is_set():
             self.publish()

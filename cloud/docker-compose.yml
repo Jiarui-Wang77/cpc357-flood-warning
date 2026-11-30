@@ -1,7 +1,7 @@
 # FloodWatch cloud stack: run on the cloud VM with  docker compose up -d --build
 services:
   mosquitto:
-    image: eclipse-mosquitto:2
+    image: eclipse-mosquitto:2.0.18   # pinned: version used by tests/e2e_local.py
     restart: unless-stopped
     ports:
       - "1883:1883"            # MQTT for the NodeMCU nodes

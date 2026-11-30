@@ -40,14 +40,26 @@ set -a; . ./.env; set +a
 
 echo "==> 3/4 Mosquitto users (floodnode, floodcloud)"
 # rm first: newer mosquitto_passwd refuses "-c" on an existing file, so re-runs would fail
-sudo docker run --rm -v "$PWD/mosquitto/config:/mosquitto/config" eclipse-mosquitto:2 sh -c \
+sudo docker run --rm -v "$PWD/mosquitto/config:/mosquitto/config" eclipse-mosquitto:2.0.18 sh -c \
   "rm -f /mosquitto/config/passwd && \
    mosquitto_passwd -b -c /mosquitto/config/passwd floodnode '$NODE_MQTT_PASS' && \
-   mosquitto_passwd -b /mosquitto/config/passwd floodcloud '$CLOUD_MQTT_PASS'"
+   mosquitto_passwd -b /mosquitto/config/passwd floodcloud '$CLOUD_MQTT_PASS' && \
+   chmod 0600 /mosquitto/config/passwd /mosquitto/config/acl"
 
 echo "==> 4/4 Start the stack"
 sudo docker compose up -d --build
 sudo docker compose restart mosquitto >/dev/null   # reload the password file
+
+echo "==> Health check"
+sleep 8
+sudo docker compose ps --format '{{.Service}}: {{.Status}}'
+for svc in mosquitto ingestor web mongo; do
+  if ! sudo docker compose ps --status running --services | grep -qx "$svc"; then
+    echo "--- $svc is NOT running, last log lines:"
+    sudo docker compose logs --no-color --tail 25 "$svc"
+  fi
+done
+sudo docker compose logs --no-color --tail 8 mosquitto
 
 IP="$(curl -s -m 3 -H 'Metadata-Flavor: Google' \
   http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip \
