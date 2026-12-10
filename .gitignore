@@ -17,3 +17,4 @@ Thumbs.db
 
 # large report images (kept locally; the README uses the SVG / JPG versions)
 docs/*.png
+cloud/.purged-*

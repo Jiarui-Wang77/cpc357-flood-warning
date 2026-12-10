@@ -131,7 +131,7 @@ float readDistanceCm() {
 void senseWater() {
   float d = readDistanceCm();
   if (isnan(d)) {
-    if (++echoFailures == 3) Serial.println(F("[HC-SR04] no echo: check TRIG/ECHO wiring and the voltage divider"));
+    if (++echoFailures == 3) Serial.println(F("[HC-SR04] no echo: check TRIG/ECHO wiring, and aim at a flat surface within ~1 m"));
     return;   // keep the last good value
   }
   echoFailures = 0;
@@ -150,7 +150,10 @@ void senseRain() {
 void senseClimate() {
   float t = dht.readTemperature();
   float h = dht.readHumidity();
-  if (!isnan(t) && !isnan(h)) { tempC = t; humPct = h; }
+  static uint8_t dhtFailures = 0;
+  if (!isnan(t) && !isnan(h)) { tempC = t; humPct = h; dhtFailures = 0; return; }
+  // D4 toggles while the board is being flashed, which can lock the DHT22 up until its power is cycled
+  if (++dhtFailures == 4) Serial.println(F("[DHT22] no data: check the wiring, or unplug and replug USB after an upload"));
 }
 
 // ---------------------------------------------------------------------------

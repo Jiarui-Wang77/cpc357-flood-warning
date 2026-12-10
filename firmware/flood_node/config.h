@@ -9,8 +9,11 @@
 // Boot-safe pins only: D3 (GPIO0) and D4 (GPIO2) must be HIGH at boot and
 // D8 (GPIO15) must be LOW at boot, so only parts that respect that go there.
 #define PIN_TRIG        D5   // HC-SR04 TRIG
-#define PIN_ECHO        D6   // HC-SR04 ECHO  (through the 1k / 2k voltage divider!)
-#define PIN_DHT         D4   // DHT22 DATA    (module has its own pull-up, idles HIGH)
+#define PIN_ECHO        D6   // HC-SR04 ECHO: direct for the 3.3 V RCWL-9610A board,
+                                    // 1k / 2k divider for a classic 5 V-only HC-SR04
+#define PIN_DHT         D4   // DHT22 DATA    (module has its own pull-up, idles HIGH).
+                                    // D4 flickers while flashing: replug USB after an upload
+                                    // if the DHT22 stops answering.
 #define PIN_RAIN_AO     A0   // Rain module AO (the only analog pin on ESP8266)
 #define PIN_SERVO       D1   // SG90 signal (orange wire)
 #define PIN_BUZZER      D2   // Buzzer module I/O
@@ -34,7 +37,8 @@
 
 // ---------- Rain sensor ----------
 // AO is high (~1024) when dry and drops when the plate is wet.
-#define RAIN_WET_THRESHOLD  700    // raw A0 below this = raining (calibrate with hardware_test)
+#define RAIN_WET_THRESHOLD  850    // raw A0 below this = raining. Our board: dry 1024,
+                                   // a few drops 570-680 (calibrate with hardware_test)
 
 // ---------- Gate (SG90 servo) ----------
 #define GATE_OPEN_DEG     0

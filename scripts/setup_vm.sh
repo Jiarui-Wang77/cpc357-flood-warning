@@ -61,6 +61,33 @@ for svc in mosquitto ingestor web mongo; do
 done
 sudo docker compose logs --no-color --tail 8 mosquitto
 
+# Optional clean slate, e.g. after testing with the simulator: on GCP, set the VM metadata key
+# purge-before to an ISO time (2026-12-10T04:00:00Z) and reset the VM. Older readings, alerts and
+# commands are deleted, plus nodes not seen since then. Runs once per value (marker file).
+PURGE_BEFORE="$(curl -fs -m 3 -H 'Metadata-Flavor: Google' \
+  http://metadata.google.internal/computeMetadata/v1/instance/attributes/purge-before || true)"
+if [ -n "$PURGE_BEFORE" ]; then
+  MARKER=".purged-$(printf '%s' "$PURGE_BEFORE" | tr -c 'A-Za-z0-9' '_')"
+  if [ -f "$MARKER" ]; then
+    echo "==> Data purge before $PURGE_BEFORE already done"
+  else
+    echo "==> Deleting data older than $PURGE_BEFORE"
+    for attempt in 1 2 3 4 5; do
+      if sudo docker compose exec -T mongo mongosh --quiet floodwatch --eval "
+           const t = new Date('$PURGE_BEFORE');
+           if (isNaN(t.getTime())) { print('purge-before is not a valid date'); quit(2); }
+           printjson({
+             readings: db.readings.deleteMany({ts: {\$lt: t}}).deletedCount,
+             alerts:   db.alerts.deleteMany({ts: {\$lt: t}}).deletedCount,
+             commands: db.commands.deleteMany({ts: {\$lt: t}}).deletedCount,
+             nodes:    db.nodes.deleteMany({last_seen: {\$lt: t}}).deletedCount });"; then
+        touch "$MARKER"; echo "FLOODWATCH_PURGE_DONE"; break
+      fi
+      echo "    MongoDB not ready yet (attempt $attempt), retrying in 5 s"; sleep 5
+    done
+  fi
+fi
+
 IP="$(curl -s -m 3 -H 'Metadata-Flavor: Google' \
   http://metadata.google.internal/computeMetadata/v1/instance/network-interfaces/0/access-configs/0/external-ip \
   || true)"

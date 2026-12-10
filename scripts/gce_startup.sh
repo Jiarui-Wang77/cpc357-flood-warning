@@ -7,6 +7,7 @@
 #   node-mqtt-pass   password the NodeMCU boards use   (floodnode)
 #   cloud-mqtt-pass  password the cloud services use   (floodcloud)
 #   demo-minutes     optional: run the node simulator on the VM for N minutes
+#   purge-before     optional: ISO time; older data is deleted once (see setup_vm.sh)
 # The script clones the repository (retrying until it exists), writes
 # cloud/.env from the metadata on first boot and runs scripts/setup_vm.sh.
 # Progress: /var/log/floodwatch-setup.log and the VM's serial console.

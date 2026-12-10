@@ -47,9 +47,9 @@
   </g>
   <circle cx="600" cy="226" r="6" fill="#1d4ed8"/><circle cx="600" cy="262" r="6" fill="#dc2626"/><circle cx="600" cy="550" r="6" fill="#ea580c"/>
   <g font-size="12" font-weight="700">
-    <rect x="428" y="214" width="120" height="24" rx="12" fill="#dbeafe"/><text x="488" y="231" text-anchor="middle" fill="#1d4ed8">GND rail</text>
-    <rect x="428" y="250" width="120" height="24" rx="12" fill="#fee2e2"/><text x="488" y="267" text-anchor="middle" fill="#b91c1c">5 V rail (USB)</text>
-    <rect x="428" y="538" width="120" height="24" rx="12" fill="#ffedd5"/><text x="488" y="555" text-anchor="middle" fill="#c2410c">3.3 V rail</text>
+    <rect x="428" y="214" width="120" height="24" rx="12" fill="#dbeafe"/><text x="488" y="231" text-anchor="middle" fill="#1d4ed8">GND</text>
+    <rect x="428" y="250" width="120" height="24" rx="12" fill="#fee2e2"/><text x="488" y="267" text-anchor="middle" fill="#b91c1c">5 V (USB)</text>
+    <rect x="428" y="538" width="120" height="24" rx="12" fill="#ffedd5"/><text x="488" y="555" text-anchor="middle" fill="#c2410c">3.3 V</text>
   </g>
 
   <!-- ===== Rain sensor (left) ===== -->
@@ -65,15 +65,15 @@
 
   <!-- ===== Power notes (left bottom) ===== -->
   <rect x="40" y="590" width="490" height="190" rx="12" fill="#f9fafb" stroke="#d0d5dd"/>
-  <text x="58" y="616" font-size="15" font-weight="700" fill="#101828">Breadboard power rails</text>
+  <text x="58" y="616" font-size="15" font-weight="700" fill="#101828">Power and ground</text>
   <circle cx="64" cy="640" r="6" fill="#dc2626"/>
-  <text x="78" y="645" font-size="13" fill="#344054"><tspan font-weight="700">VU → 5 V rail:</tspan> HC-SR04 VCC, servo red wire</text>
+  <text x="78" y="645" font-size="13" fill="#344054"><tspan font-weight="700">VU → 5 V:</tspan> servo red wire only</text>
   <circle cx="64" cy="666" r="6" fill="#ea580c"/>
-  <text x="78" y="671" font-size="13" fill="#344054"><tspan font-weight="700">3V → 3.3 V rail:</tspan> DHT22, rain board, buzzer</text>
+  <text x="78" y="671" font-size="13" fill="#344054"><tspan font-weight="700">3V → 3.3 V:</tspan> ultrasonic, DHT22, rain board, buzzer</text>
   <circle cx="64" cy="692" r="6" fill="#1d4ed8"/>
-  <text x="78" y="697" font-size="13" fill="#344054"><tspan font-weight="700">G → GND rail:</tspan> every GND, LED short legs, 2 kΩ</text>
+  <text x="78" y="697" font-size="13" fill="#344054"><tspan font-weight="700">G → GND:</tspan> every GND and LED short leg</text>
   <text x="58" y="724" font-size="12.5" fill="#667085">Boards without a VU pin: use VIN (≈5 V when powered by USB).</text>
-  <text x="58" y="744" font-size="12.5" fill="#667085">All grounds must be connected together.</text>
+  <text x="58" y="744" font-size="12.5" fill="#667085">Out of G pins? A breadboard row wired to one G pin is a shared ground.</text>
   <text x="58" y="764" font-size="12.5" fill="#667085">Never feed 5 V into a D pin or A0.</text>
 
   <!-- ===== Right side signal wires ===== -->
@@ -83,11 +83,7 @@
     <path d="M760 262 H915 V335 H960" stroke="#0891b2"/>
     <path d="M760 334 H900 V415 H960" stroke="#9333ea"/>
     <path d="M760 442 H885 V490 H960" stroke="#0f766e"/>
-    <path d="M760 478 H870 V528 H905" stroke="#be185d"/>
-    <path d="M905 528 H918" stroke="#be185d"/>
-    <path d="M944 528 H960" stroke="#be185d"/>
-    <path d="M905 528 V548" stroke="#475467"/>
-    <path d="M905 576 V586" stroke="#475467"/>
+    <path d="M760 478 H870 V528 H960" stroke="#be185d"/>
     <path d="M760 514 H855 V652 H960" stroke="#ca8a04"/>
     <path d="M760 550 H840 V722 H960" stroke="#dc2626"/>
   </g>
@@ -96,20 +92,11 @@
     <circle cx="760" cy="262" r="6" fill="#0891b2"/><circle cx="760" cy="334" r="6" fill="#9333ea"/>
     <circle cx="760" cy="442" r="6" fill="#0f766e"/><circle cx="760" cy="478" r="6" fill="#be185d"/>
     <circle cx="760" cy="514" r="6" fill="#ca8a04"/><circle cx="760" cy="550" r="6" fill="#dc2626"/>
-    <circle cx="905" cy="528" r="4.5" fill="#be185d"/>
   </g>
-  <!-- divider resistors -->
-  <rect x="918" y="520" width="26" height="16" rx="3" fill="#fde68a" stroke="#92400e"/>
-  <text x="931" y="514" text-anchor="middle" font-size="11" font-weight="700" fill="#92400e">1 kΩ</text>
-  <rect x="897" y="548" width="16" height="28" rx="3" fill="#fde68a" stroke="#92400e"/>
-  <text x="890" y="567" text-anchor="end" font-size="11" font-weight="700" fill="#92400e">2 kΩ</text>
-  <path d="M893 586 h24 M897 591 h16 M901 596 h8" stroke="#475467" stroke-width="2"/>
-  <text x="905" y="612" text-anchor="middle" font-size="10.5" fill="#475467">GND</text>
-
   <!-- ===== Right side component boxes ===== -->
   <g font-size="13" fill="#344054">
     <rect x="960" y="152" width="400" height="46" rx="10" fill="#f0fdf4" stroke="#16a34a"/>
-    <text x="976" y="180"><tspan font-weight="700" fill="#15803d">Green LED (NORMAL)</tspan>   D0 → 220 Ω → LED → <tspan fill="#1d4ed8" font-weight="700">GND</tspan></text>
+    <text x="976" y="180"><tspan font-weight="700" fill="#15803d">Green LED (NORMAL)</tspan>   D0 → 150 Ω → LED → <tspan fill="#1d4ed8" font-weight="700">GND</tspan></text>
 
     <rect x="960" y="210" width="400" height="66" rx="10" fill="#fffbeb" stroke="#f59e0b"/>
     <text x="976" y="234" font-weight="700" fill="#b45309">SG90 servo – flood gate</text>
@@ -124,20 +111,20 @@
     <text x="976" y="416">DATA (out) → D4 · + → <tspan fill="#c2410c" font-weight="700">3.3 V</tspan> · − → <tspan fill="#1d4ed8" font-weight="700">GND</tspan></text>
 
     <rect x="960" y="450" width="400" height="160" rx="10" fill="#f0fdfa" stroke="#0f766e"/>
-    <text x="976" y="474" font-weight="700" fill="#0f766e">HC-SR04 ultrasonic – water level</text>
-    <text x="976" y="496">TRIG → D5 · VCC → <tspan fill="#dc2626" font-weight="700">5 V</tspan> · GND → <tspan fill="#1d4ed8" font-weight="700">GND</tspan></text>
-    <text x="976" y="533"><tspan fill="#be185d" font-weight="700">ECHO</tspan> → 1 kΩ → D6, and D6 → 2 kΩ → GND</text>
-    <text x="976" y="555" font-size="12.5" fill="#667085">Divider turns the 5 V echo into 3.3 V (no 2 kΩ?</text>
-    <text x="976" y="573" font-size="12.5" fill="#667085">use two 1 kΩ in series). Mount it above the</text>
+    <text x="976" y="474" font-weight="700" fill="#0f766e">Ultrasonic (HC-SR04-compatible, RCWL-9610A)</text>
+    <text x="976" y="496">TRIG → D5 · VCC → <tspan fill="#c2410c" font-weight="700">3.3 V</tspan> · GND → <tspan fill="#1d4ed8" font-weight="700">GND</tspan></text>
+    <text x="976" y="533"><tspan fill="#be185d" font-weight="700">ECHO</tspan> → D6 directly (3.3 V signal)</text>
+    <text x="976" y="555" font-size="12.5" fill="#667085">Classic 5 V-only HC-SR04: VCC → 5 V and a</text>
+    <text x="976" y="573" font-size="12.5" fill="#667085">1 kΩ / 2 kΩ divider on ECHO. Mount it above the</text>
     <text x="976" y="591" font-size="12.5" fill="#667085">water, facing straight down.</text>
 
     <rect x="960" y="630" width="400" height="46" rx="10" fill="#fefce8" stroke="#ca8a04"/>
-    <text x="976" y="658"><tspan font-weight="700" fill="#a16207">Yellow LED (WARNING)</tspan>   D7 → 220 Ω → LED → <tspan fill="#1d4ed8" font-weight="700">GND</tspan></text>
+    <text x="976" y="658"><tspan font-weight="700" fill="#a16207">Yellow LED (WARNING)</tspan>   D7 → 150 Ω → LED → <tspan fill="#1d4ed8" font-weight="700">GND</tspan></text>
 
     <rect x="960" y="700" width="400" height="46" rx="10" fill="#fef2f2" stroke="#dc2626"/>
-    <text x="976" y="728"><tspan font-weight="700" fill="#b91c1c">Red LED (DANGER)</tspan>   D8 → 220 Ω → LED → <tspan fill="#1d4ed8" font-weight="700">GND</tspan></text>
+    <text x="976" y="728"><tspan font-weight="700" fill="#b91c1c">Red LED (DANGER)</tspan>   D8 → 150 Ω → LED → <tspan fill="#1d4ed8" font-weight="700">GND</tspan></text>
   </g>
 
-  <text x="700" y="808" text-anchor="middle" font-size="12.5" fill="#667085">LED: long leg (+) faces the resistor / D pin, short leg (−) goes to GND. Any 220 Ω–1 kΩ resistor works.</text>
+  <text x="700" y="808" text-anchor="middle" font-size="12.5" fill="#667085">LED: long leg (+) faces the resistor / D pin, short leg (−) goes to GND. Any 150–330 Ω resistor works.</text>
   <text x="700" y="830" text-anchor="middle" font-size="12.5" fill="#667085">Grey pins are not used. D3, D4 and D8 are boot-strap pins: only parts that keep them in the right state at power-up are connected there.</text>
 </svg>

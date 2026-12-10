@@ -116,7 +116,7 @@ void loop() {
 
   if (isnan(d)) Serial.print(F("distance=  NO ECHO  "));
   else          Serial.printf("distance=%6.1f cm  ", d);
-  Serial.printf("rain_raw=%4d (%s)  ", rain, rain < 700 ? "WET" : "dry");
+  Serial.printf("rain_raw=%4d (%s)  ", rain, rain < 850 ? "WET" : "dry");
   if (isnan(t)) Serial.println(F("DHT22=NO DATA"));
   else          Serial.printf("T=%.1f C  H=%.0f %%\n", t, h);
 

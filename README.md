@@ -29,7 +29,7 @@ FloodWatch monitors the water level in urban monsoon drains at two points along 
 
 | Layer | Components |
 |---|---|
-| Perception / edge | 2 × NodeMCU ESP8266, HC-SR04, MH-RD rain plate + LM393, DHT22, LEDs, buzzer, SG90 servo |
+| Perception / edge | 2 × NodeMCU ESP8266, HC-SR04-compatible ultrasonic (RCWL-9610A), MH-RD rain plate + LM393, DHT22, LEDs, buzzer, SG90 servo |
 | Network | Wi-Fi 2.4 GHz, MQTT 3.1.1 on port 1883, JSON payloads |
 | Cloud / processing | GCP Compute Engine e2-micro VM, Docker Compose: Eclipse Mosquitto 2, Python ingestor, MongoDB 7, Flask web app |
 | Application | Web dashboard (desktop and mobile), REST API, CSV export |
@@ -56,14 +56,13 @@ Example telemetry:
 | Part | Qty | Why it was chosen |
 |---|---|---|
 | NodeMCU V3 (ESP8266, ESP-12E) | 2 | Built-in Wi-Fi, 3.3 V logic, enough GPIO; one board per monitoring point |
-| HC-SR04 ultrasonic sensor | 2 | Non-contact level measurement: nothing touches dirty drain water, 2–400 cm range, about 3 mm resolution |
+| HC-SR04-compatible ultrasonic sensor (RCWL-9610A board) | 2 | Non-contact level measurement: nothing touches dirty drain water, 2–400 cm range, about 3 mm resolution. This version runs on 3.3 V, so its echo goes straight into the ESP8266 |
 | MH-RD rain plate + LM393 board | 1 per node | Detects rain onset and intensity, the cause of flash floods, minutes before the level rises |
 | DHT22 | 1 per node | Temperature for speed-of-sound correction of the ultrasonic reading, plus humidity context |
-| Green / yellow / red LED + 220 Ω | 3 per node | Clear local warning that anyone can understand |
-| Buzzer module | 1 per node | Audible alarm for people nearby |
+| Green / yellow / red LED + 150 Ω | 3 per node | Clear local warning that anyone can understand (150–330 Ω all work; 150 Ω gives about 9 mA) |
+| Active buzzer module (low-level trigger, "低电平触发") | 1 per node | Audible alarm for people nearby |
 | SG90 micro servo | 1 per node | Prototype of an automatic flood gate / culvert barrier |
-| 1 kΩ + 2 kΩ resistors | 1 set per node | Voltage divider: the HC-SR04 echo is 5 V, the ESP8266 accepts 3.3 V |
-| Breadboard, jumper wires, USB cable | — | Prototyping and power |
+| Mini breadboard, female–female and male–female jumper wires, USB data cable | — | Prototyping and power; one breadboard row is a shared ground |
 
 ### Wiring
 
@@ -71,12 +70,19 @@ Example telemetry:
 
 | Part | Pin | NodeMCU |
 |---|---|---|
-| HC-SR04 | VCC / TRIG / ECHO / GND | VU (5 V) / D5 / **D6 through 1 kΩ, with 2 kΩ from D6 to GND** / G |
+| Ultrasonic (RCWL-9610A) | VCC / Trig / Echo / GND | 3V / D5 / **D6 (direct)** / G |
 | Rain board | VCC / GND / AO | 3V / G / A0 |
-| DHT22 | + / out / − | 3V / D4 / G |
-| SG90 servo | red / orange / brown | VU (5 V) / D1 / G |
+| DHT22 module | + / out / − | 3V / D4 / ground row |
+| SG90 servo | red / orange / brown | **VU (5 V)** / D1 / ground row |
 | Buzzer module | VCC / I/O / GND | 3V / D2 / G |
-| LEDs (+220 Ω to GND) | green / yellow / red | D0 / D7 / D8 |
+| LEDs (+150 Ω to GND) | green / yellow / red | D0 / D7 / D8 |
+
+Notes from the build:
+
+- The NodeMCU V3 has three `3V` and five `G` pins. When they run out, one breadboard row wired to a `G` pin serves as a shared ground (in our build: the DHT22 and the servo).
+- Wire the ultrasonic sensor straight to the NodeMCU pins (female–female jumpers): sharing breadboard rows made it easy to put Echo in the same row as 3V, which keeps D6 HIGH and gives `NO ECHO` forever.
+- A **classic 5 V-only HC-SR04** needs VU (5 V) on VCC and a 1 kΩ / 2 kΩ divider on Echo (5 V × 2/3 ≈ 3.3 V), never a direct connection to D6.
+- The servo must be on VU (5 V); on 3.3 V it is too weak.
 
 Pins were chosen to be boot-safe: D3, D4 and D8 are ESP8266 strapping pins, so only parts that keep them in the right state at power-up are connected there.
 
@@ -128,9 +134,11 @@ The stack fits the **Compute Engine free tier**: one `e2-micro` VM in `us-centra
 
 - `e2-micro` in `us-central1-a`, an Ubuntu 24.04 LTS boot disk on a 30 GB standard persistent disk, no backups, network tag `floodwatch`
 - **Advanced → Automation → Startup script**: paste the content of `scripts/gce_startup.sh`
-- **Advanced → Metadata**: add `repo-url` (this repository's `.git` URL), plus `node-mqtt-pass` and `cloud-mqtt-pass` (passwords of your choice). Optionally add `demo-minutes` (for example `20`): the VM then runs the two simulated nodes for that long after every boot, which is handy for a demo without hardware
+- **Advanced → Metadata**: add `repo-url` (this repository's `.git` URL), plus `node-mqtt-pass` and `cloud-mqtt-pass` (passwords of your choice). Optionally add `demo-minutes` (for example `20`): the VM then runs the two simulated nodes for that long after every boot, which is handy for a demo without hardware. Remove it once real boards are connected, because the simulator uses the same node IDs
 
 On boot, the VM clones the repository and runs `setup_vm.sh` by itself. It logs its progress to `/var/log/floodwatch-setup.log` and to the serial console.
+
+**Clean slate before a demo.** To delete old test or simulator data without SSH, add the metadata key `purge-before` with an ISO time (for example `2026-12-10T04:20:00Z`) and reset the VM. On the next boot, `setup_vm.sh` deletes readings, alerts and commands older than that time, plus nodes not seen since. It runs once per value.
 
 The VM's external IP is ephemeral: it stays the same while the VM runs, but can change after a stop/start. If it changes, update `MQTT_HOST` in the firmware, or reserve a static IP.
 
@@ -158,19 +166,21 @@ To protect the dashboard with a login, set `DASHBOARD_PASSWORD` in `cloud/.env` 
    - Move your hand under the HC-SR04: the distance should change.
    - Touch the rain plate with a wet finger: `rain_raw` drops.
    - The DHT22 shows the temperature and humidity.
-4. Measure **SENSOR_HEIGHT_CM**: the distance from the sensor face to the bottom of the empty container or drain. Note the dry and wet `rain_raw` values.
+4. Measure **SENSOR_HEIGHT_CM**: the distance from the sensor face to the bottom of the empty container or drain. Note the dry and wet `rain_raw` values (ours: 1024 dry, 570–680 with a few drops, so `RAIN_WET_THRESHOLD` is 850).
+5. **After every upload, unplug and replug the USB cable once.** D4 (GPIO2) flickers while the board is being flashed, and that can lock the DHT22 up (`DHT22=NO DATA` / `temp_c: null`) until its power is cycled. A normal power-up is not affected.
+6. Pointing the ultrasonic sensor into an open room gives some `NO ECHO` lines (weak echo beyond about 1 m). That is normal; aim it at a flat surface to check it.
 
 ### 4. Node firmware
 
 1. In `firmware/flood_node/`, copy `secrets.example.h` to `secrets.h` and fill in:
-   - the Wi-Fi name and password (2.4 GHz only)
+   - the Wi-Fi name and password (2.4 GHz, WPA2 with a plain password; campus networks that need a student login or a web login page do not work, a phone hotspot does)
    - `MQTT_HOST` and `MQTT_PASS`, using the values printed by `setup_vm.sh`
    - `NODE_ID`: `"upstream"` on board 1 and `"downstream"` on board 2
 2. Edit `config.h`:
    - `SENSOR_HEIGHT_CM`, `LEVEL_WARN_CM`, `LEVEL_DANGER_CM`
    - `RAIN_WET_THRESHOLD`
    - the buzzer setting
-3. Upload `flood_node.ino` to each board. The Serial Monitor shows `[MQTT] ... OK` followed by a `[PUB ok]` line every 5 seconds, and the node appears on the dashboard.
+3. Upload `flood_node.ino` to each board, then unplug and replug USB once (see the DHT22 note above). The Serial Monitor shows `[WiFi] OK ... RSSI`, `[MQTT] ... OK` and a `[PUB ok]` line every 5 seconds, and the node appears on the dashboard. Keep the RSSI above about −80 dBm.
 
 ### 5. Simulator (optional)
 
@@ -224,7 +234,7 @@ The end-to-end test checks:
 |---|---|---|
 | `config.h` | `SENSOR_HEIGHT_CM` | sensor face to the bottom of the empty channel |
 | | `LEVEL_WARN_CM`, `LEVEL_DANGER_CM`, `HYSTERESIS_CM` | local alarm thresholds |
-| | `RAIN_WET_THRESHOLD` | raw A0 value below which it counts as raining |
+| | `RAIN_WET_THRESHOLD` | raw A0 value below which it counts as raining (850 on our board) |
 | | `BUZZER_ACTIVE_LOW`, `BUZZER_USE_TONE` | buzzer module type |
 | | `PUBLISH_INTERVAL_MS` | telemetry period (default 5000) |
 | `cloud/.env` | `NODE_MQTT_PASS`, `CLOUD_MQTT_PASS` | broker passwords (generated by `setup_vm.sh`) |
@@ -238,7 +248,11 @@ The end-to-end test checks:
 | Symptom | Fix |
 |---|---|
 | No COM port | Use a USB data cable and install the CH340 driver. |
-| `distance= NO ECHO` | Check the TRIG/ECHO pins and the divider. The HC-SR04 needs 5 V on VCC (VU pin). |
+| `distance= NO ECHO` on every line | Check Trig → D5 and Echo → D6. The RCWL-9610A board on 3V needs no divider; a classic HC-SR04 needs VU (5 V) plus the divider. |
+| Echo line (D6) reads HIGH all the time | The Echo or D6 wire touches 3V: same breadboard row, or one pin off on the sensor header. Wire the sensor straight to the NodeMCU. |
+| Some `NO ECHO` lines | Normal when the sensor points into an open room; the firmware uses the median of 5 pings. |
+| `DHT22=NO DATA` or `temp_c: null` right after an upload | Unplug and replug USB (the DHT22 locks up when D4 toggles during flashing). |
+| Wi-Fi drops, RSSI below −80 dBm | Move closer to the access point, or use a phone hotspot next to the board. |
 | `[MQTT] failed (rc=-2)` | Wrong `MQTT_HOST`, or port 1883 is not open in the GCP firewall. |
 | `[MQTT] failed (rc=5)` | Wrong MQTT username or password. |
 | Node shows OFFLINE | Check that it is powered and on Wi-Fi. The dashboard marks a node offline after 30 s without data. |
