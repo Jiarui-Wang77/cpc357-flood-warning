@@ -216,7 +216,7 @@ python simulator/sim_nodes.py --host <VM_IP> --password <...>   # both boards (s
 
 ```bash
 pip install pytest mongomock flask paho-mqtt pymongo
-pytest -q tests                 # 30 unit + integration tests (no broker or database needed)
+pytest -q tests                 # 31 unit + integration tests (no broker or database needed)
 python tests/e2e_local.py       # end-to-end with a real Mosquitto (needs mosquitto + mosquitto_passwd)
 E2E_TWIN=1 python tests/e2e_local.py   # same, with the virtual node playing downstream
 ```
