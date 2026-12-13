@@ -6,6 +6,7 @@ starts the node simulator as a separate process, then checks the data path,
 the command path (dashboard -> MQTT -> node) and the ACL.
 
     python tests/e2e_local.py            # needs mosquitto + mosquitto_passwd on PATH
+    E2E_TWIN=1 python tests/e2e_local.py # downstream played by the virtual node (twin.py)
 """
 
 import json
@@ -26,11 +27,14 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "cloud", "ingestor"))
 sys.path.insert(0, os.path.join(ROOT, "cloud", "web"))
 from ingestor import Ingestor, parse_links  # noqa: E402
+from twin import TwinModel, TwinService  # noqa: E402
 from app import MqttPublisher, create_app  # noqa: E402
 
 PORT = int(os.getenv("E2E_MQTT_PORT", "18830"))
 WEB_PORT = int(os.getenv("E2E_WEB_PORT", "8088"))
 NODE_PASS, CLOUD_PASS = "node-pass", "cloud-pass"
+TWIN = os.getenv("E2E_TWIN", "0") == "1"
+TWIN_LAG_S = 30.0   # 5 scenario minutes at 6 s per scenario minute
 
 
 def start_broker(tmp):
@@ -111,6 +115,7 @@ def main(keep_running=0):
     tmp = tempfile.mkdtemp(prefix="floodwatch-e2e-")
     broker = start_broker(tmp)
     sim = None
+    twin_stop = threading.Event()
     try:
         db = mongomock.MongoClient(tz_aware=True).floodwatch
         ingest_client = start_ingestor(db)
@@ -118,8 +123,13 @@ def main(keep_running=0):
         server = make_server("127.0.0.1", WEB_PORT, create_app(db=db, publisher=publisher), threaded=True)
         threading.Thread(target=server.serve_forever, daemon=True).start()
 
+        if TWIN:   # the cloud's virtual downstream node follows the (simulated) upstream board
+            model = TwinModel(lag_s=TWIN_LAG_S, gain=0.9, base_cm=1.0)
+            twin = TwinService(model, "upstream", "127.0.0.1", PORT, "floodcloud", CLOUD_PASS, interval_s=1)
+            threading.Thread(target=twin.run, args=(twin_stop,), daemon=True).start()
         sim = subprocess.Popen([sys.executable, os.path.join(ROOT, "simulator", "sim_nodes.py"),
                                 "--port", str(PORT), "--password", NODE_PASS, "--interval", "1",
+                                "--nodes", "upstream" if TWIN else "upstream,downstream",
                                 "--minute-seconds", os.getenv("E2E_MINUTE_SECONDS", "6")],
                                stdout=open(os.path.join(tmp, "sim.log"), "w"), stderr=subprocess.STDOUT)
         checks = {}
@@ -146,6 +156,13 @@ def main(keep_running=0):
             if ("upstream", "danger") in risks and ("downstream", "warning") in risks:
                 break
             time.sleep(1)
+        if TWIN:   # also wait for the delayed water to reach the virtual downstream point
+            deadline = time.time() + TWIN_LAG_S + 30
+            while time.time() < deadline:
+                down = next(n for n in get("/api/nodes")["nodes"] if n["node"] == "downstream")
+                if (down.get("level_cm") or 0) >= 9:
+                    break
+                time.sleep(1)
         checks["upstream reached DANGER"] = ("upstream", "danger") in risks
         alerts = get("/api/alerts?limit=100")["alerts"]
         early = [a for a in alerts if a["node"] == "downstream" and a["to"] == "warning"
@@ -163,6 +180,15 @@ def main(keep_running=0):
         checks["no alert flapping"] = flaps == 0
         readings = get("/api/readings?minutes=10")["series"]
         checks["history stored"] = all(len(readings.get(n, [])) > 20 for n in ("upstream", "downstream"))
+        if TWIN:
+            def first_over(node, cm):
+                return next((r["t"] for r in readings[node] if (r["level_cm"] or 0) >= cm), None)
+            t_up, t_down = first_over("upstream", 10), first_over("downstream", 9)
+            lag = (t_down - t_up) / 1000 if t_up and t_down else None
+            print(f"  virtual downstream crossed 9 cm {lag} s after upstream crossed 10 cm (set lag {TWIN_LAG_S} s)")
+            checks["virtual downstream follows upstream with the flow delay"] = lag is not None and TWIN_LAG_S - 8 <= lag <= TWIN_LAG_S + 12
+            down = next(n for n in get("/api/nodes")["nodes"] if n["node"] == "downstream")
+            checks["virtual node marked as virtual"] = down.get("fw") == "twin-1.0" and "virtual" in (down.get("ip") or "")
 
         print("\nEnd-to-end results")
         for name, ok in checks.items():
@@ -174,6 +200,7 @@ def main(keep_running=0):
         server.shutdown()
         return all(checks.values())
     finally:
+        twin_stop.set()
         if sim:
             sim.terminate()
         broker.terminate()

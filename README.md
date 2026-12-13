@@ -5,7 +5,9 @@ Contributes to **UN Sustainable Development Goal 11, target 11.5**: reduce death
 
 FloodWatch monitors the water level in urban monsoon drains at two points along the same drain. Each point is a NodeMCU ESP8266 with an ultrasonic level sensor, a rain sensor and a temperature/humidity sensor. Every node raises a local alarm (LEDs, buzzer, servo flood gate) even without internet, and streams its readings over MQTT to a cloud VM. In the cloud, the readings are analysed for **rate of rise**, **time-to-danger** and **upstream → downstream propagation**. As a result, the downstream area gets a warning *before* its own water level becomes dangerous. A live web dashboard shows every node, the history, alerts and statistics, and lets an operator control the gate and the buzzer remotely.
 
-![FloodWatch dashboard during a simulated storm](docs/dashboard.jpg)
+> **Prototype scope.** The design has two monitoring points, but our team built **one physical node**, the upstream one. The parts were limited, and the second board would be identical. The **downstream point is a virtual node** that runs in the cloud (`cloud/ingestor/twin.py`). It follows the real upstream readings with a flow delay and uses the same MQTT topics, JSON and alarm logic as the firmware. The dashboard labels it *Virtual*. A second board can replace it with no code change: flash the same firmware with `NODE_ID "downstream"` and set `TWIN_ENABLED=0`.
+
+![FloodWatch dashboard during a simulated storm test run (upstream from the simulator, downstream from the virtual node)](docs/dashboard.jpg)
 
 ## Features
 
@@ -21,6 +23,7 @@ FloodWatch monitors the water level in urban monsoon drains at two points along 
   - city-wide status banner, plus a card per node with a level gauge, trend, time-to-danger, rain, air conditions and gate state
   - live and 24-hour charts, an alert log that explains *why*, 24-hour statistics and CSV export
 - **Remote control**: gate auto/open/close, mute buzzer, test alarm. Every command is sent over MQTT (QoS 1) and recorded in an audit log.
+- **Virtual downstream node (digital twin)**: a cloud service that plays the second monitoring point from the real upstream data, with a configurable flow delay (default 90 s) and gain, and accepts the same commands as a board.
 - **Simulator** for testing and demos without hardware, and an automated test suite (unit, integration and end-to-end with a real broker).
 
 ## Architecture
@@ -29,9 +32,9 @@ FloodWatch monitors the water level in urban monsoon drains at two points along 
 
 | Layer | Components |
 |---|---|
-| Perception / edge | 2 × NodeMCU ESP8266, HC-SR04-compatible ultrasonic (RCWL-9610A), MH-RD rain plate + LM393, DHT22, LEDs, buzzer, SG90 servo |
+| Perception / edge | NodeMCU ESP8266 (1 built, at the upstream point), HC-SR04-compatible ultrasonic (RCWL-9610A), MH-RD rain plate + LM393, DHT22, LEDs, buzzer, SG90 servo; downstream point played by a virtual node in the cloud |
 | Network | Wi-Fi 2.4 GHz, MQTT 3.1.1 on port 1883, JSON payloads |
-| Cloud / processing | GCP Compute Engine e2-micro VM, Docker Compose: Eclipse Mosquitto 2, Python ingestor, MongoDB 7, Flask web app |
+| Cloud / processing | GCP Compute Engine e2-micro VM, Docker Compose: Eclipse Mosquitto 2, Python ingestor, virtual downstream node (twin), MongoDB 7, Flask web app |
 | Application | Web dashboard (desktop and mobile), REST API, CSV export |
 
 ### MQTT topics
@@ -51,17 +54,33 @@ Example telemetry:
  "rssi":-61,"cfg":{"height_cm":30,"warn_cm":10,"danger_cm":18}}
 ```
 
+### Virtual downstream node
+
+The prototype has one board, so the downstream point is simulated in the cloud by the `twin` service:
+
+- It subscribes to `flood/upstream/telemetry` (as the `floodcloud` user, because the ACL stops field nodes from reading telemetry) and to `flood/downstream/cmd`.
+- **Water level**: the upstream level from `TWIN_LAG_S` seconds ago (default 90 s), times `TWIN_GAIN` (default 0.9), never below a 1 cm base level. Example: upstream jumps to 20 cm at 10:00:00, so the virtual downstream reaches 18 cm at about 10:01:30. Without fresh upstream data it stays at the base level.
+- **Rain, temperature, humidity**: the upstream's current values, because the same storm covers both points.
+- **Edge logic**: the same NORMAL / WARNING / DANGER state machine with 1 cm hysteresis as the firmware; the gate closes automatically at DANGER; `gate`, `mute`, `unmute` and `test` commands work.
+- It publishes every 5 s, plus at once after a command, and announces itself with `ip: "virtual node (cloud)"` and `fw: "twin-1.0"`, so the dashboard and the data clearly mark it as virtual.
+
+In a demo: pour water under the real sensor → upstream goes to WARNING/DANGER → the dashboard warns the downstream point straight away (cloud rule: the upstream is at WARNING or worse) → about 90 s later the downstream level rises too.
+
+The virtual node shows the cloud analytics and the two-point design; it is not a measurement of a second drain. A real deployment needs one physical node per point.
+
 ## Hardware
+
+Quantities are for the one node we built; a full deployment uses one set per monitoring point.
 
 | Part | Qty | Why it was chosen |
 |---|---|---|
-| NodeMCU V3 (ESP8266, ESP-12E) | 2 | Built-in Wi-Fi, 3.3 V logic, enough GPIO; one board per monitoring point |
-| HC-SR04-compatible ultrasonic sensor (RCWL-9610A board) | 2 | Non-contact level measurement: nothing touches dirty drain water, 2–400 cm range, about 3 mm resolution. This version runs on 3.3 V, so its echo goes straight into the ESP8266 |
-| MH-RD rain plate + LM393 board | 1 per node | Detects rain onset and intensity, the cause of flash floods, minutes before the level rises |
-| DHT22 | 1 per node | Temperature for speed-of-sound correction of the ultrasonic reading, plus humidity context |
-| Green / yellow / red LED + 150 Ω | 3 per node | Clear local warning that anyone can understand (150–330 Ω all work; 150 Ω gives about 9 mA) |
-| Active buzzer module (low-level trigger, "低电平触发") | 1 per node | Audible alarm for people nearby |
-| SG90 micro servo | 1 per node | Prototype of an automatic flood gate / culvert barrier |
+| NodeMCU V3 (ESP8266, ESP-12E) | 1 | Built-in Wi-Fi, 3.3 V logic, enough GPIO; one board per monitoring point |
+| HC-SR04-compatible ultrasonic sensor (RCWL-9610A board) | 1 | Non-contact level measurement: nothing touches dirty drain water, 2–400 cm range, about 3 mm resolution. This version runs on 3.3 V, so its echo goes straight into the ESP8266 |
+| MH-RD rain plate + LM393 board | 1 | Detects rain onset and intensity, the cause of flash floods, minutes before the level rises |
+| DHT22 | 1 | Temperature for speed-of-sound correction of the ultrasonic reading, plus humidity context |
+| Green / yellow / red LED + 150 Ω | 3 | Clear local warning that anyone can understand (150–330 Ω all work; 150 Ω gives about 9 mA) |
+| Active buzzer module (low-level trigger, "低电平触发") | 1 | Audible alarm for people nearby |
+| SG90 micro servo | 1 | Prototype of an automatic flood gate / culvert barrier |
 | Mini breadboard, female–female and male–female jumper wires, USB data cable | — | Prototyping and power; one breadboard row is a shared ground |
 
 ### Wiring
@@ -95,9 +114,10 @@ firmware/
 cloud/
   docker-compose.yml  Mosquitto + MongoDB + ingestor + web
   mosquitto/config/   broker config and ACL
-  ingestor/           MQTT -> analytics -> MongoDB (analytics.py, ingestor.py)
+  ingestor/           MQTT -> analytics -> MongoDB (analytics.py, ingestor.py);
+                      twin.py: the virtual downstream node
   web/                Flask REST API + dashboard (templates/, static/)
-simulator/            sim_nodes.py: two virtual nodes in a rain storm
+simulator/            sim_nodes.py: simulated boards in a rain storm (tests and demos)
 scripts/setup_vm.sh   one-shot cloud VM setup
 scripts/gce_startup.sh  VM startup script: clone + setup with no SSH
 tests/                pytest suite + end-to-end test with a real broker
@@ -134,7 +154,7 @@ The stack fits the **Compute Engine free tier**: one `e2-micro` VM in `us-centra
 
 - `e2-micro` in `us-central1-a`, an Ubuntu 24.04 LTS boot disk on a 30 GB standard persistent disk, no backups, network tag `floodwatch`
 - **Advanced → Automation → Startup script**: paste the content of `scripts/gce_startup.sh`
-- **Advanced → Metadata**: add `repo-url` (this repository's `.git` URL), plus `node-mqtt-pass` and `cloud-mqtt-pass` (passwords of your choice). Optionally add `demo-minutes` (for example `20`): the VM then runs the two simulated nodes for that long after every boot, which is handy for a demo without hardware. Remove it once real boards are connected, because the simulator uses the same node IDs
+- **Advanced → Metadata**: add `repo-url` (this repository's `.git` URL), plus `node-mqtt-pass` and `cloud-mqtt-pass` (passwords of your choice). Optionally add `demo-minutes` (for example `20`): the VM then runs a simulated upstream board for that long after every boot (the virtual node plays downstream), which is handy for a demo without hardware. Remove it once the real board is connected, because the simulator uses the same node ID
 
 On boot, the VM clones the repository and runs `setup_vm.sh` by itself. It logs its progress to `/var/log/floodwatch-setup.log` and to the serial console.
 
@@ -175,29 +195,30 @@ To protect the dashboard with a login, set `DASHBOARD_PASSWORD` in `cloud/.env` 
 1. In `firmware/flood_node/`, copy `secrets.example.h` to `secrets.h` and fill in:
    - the Wi-Fi name and password (2.4 GHz, WPA2 with a plain password; campus networks that need a student login or a web login page do not work, a phone hotspot does)
    - `MQTT_HOST` and `MQTT_PASS`, using the values printed by `setup_vm.sh`
-   - `NODE_ID`: `"upstream"` on board 1 and `"downstream"` on board 2
+   - `NODE_ID`: `"upstream"` (our board). If you build a second board, flash it with `"downstream"` and set `TWIN_ENABLED=0` in `cloud/.env`, then run `docker compose up -d` so the virtual node steps aside
 2. Edit `config.h`:
    - `SENSOR_HEIGHT_CM`, `LEVEL_WARN_CM`, `LEVEL_DANGER_CM`
    - `RAIN_WET_THRESHOLD`
    - the buzzer setting
-3. Upload `flood_node.ino` to each board, then unplug and replug USB once (see the DHT22 note above). The Serial Monitor shows `[WiFi] OK ... RSSI`, `[MQTT] ... OK` and a `[PUB ok]` line every 5 seconds, and the node appears on the dashboard. Keep the RSSI above about −80 dBm.
+3. Upload `flood_node.ino` to the board, then unplug and replug USB once (see the DHT22 note above). The Serial Monitor shows `[WiFi] OK ... RSSI`, `[MQTT] ... OK` and a `[PUB ok]` line every 5 seconds, and the node appears on the dashboard. Keep the RSSI above about −80 dBm.
 
 ### 5. Simulator (optional)
 
-The simulator lets you test the cloud and the dashboard without hardware, or run one real board next to one virtual node:
+The simulator lets you test the cloud and the dashboard without hardware. With the virtual node running, simulate only the upstream board:
 
 ```bash
 pip install -r simulator/requirements.txt
-python simulator/sim_nodes.py --host <VM_IP> --password <NODE_MQTT_PASS>            # both nodes
-python simulator/sim_nodes.py --host <VM_IP> --password <...> --nodes downstream     # only one
+python simulator/sim_nodes.py --host <VM_IP> --password <NODE_MQTT_PASS> --nodes upstream   # the twin plays downstream
+python simulator/sim_nodes.py --host <VM_IP> --password <...>   # both boards (set TWIN_ENABLED=0 first)
 ```
 
 ## Tests
 
 ```bash
 pip install pytest mongomock flask paho-mqtt pymongo
-pytest -q tests                 # 21 unit + integration tests (no broker or database needed)
+pytest -q tests                 # 30 unit + integration tests (no broker or database needed)
 python tests/e2e_local.py       # end-to-end with a real Mosquitto (needs mosquitto + mosquitto_passwd)
+E2E_TWIN=1 python tests/e2e_local.py   # same, with the virtual node playing downstream
 ```
 
 The end-to-end test checks:
@@ -210,6 +231,7 @@ The end-to-end test checks:
 - the downstream node is warned while its own level is still below the warning threshold
 - alerts do not flap
 - history is stored
+- with `E2E_TWIN=1`: the virtual downstream follows the upstream with the set flow delay (measured 30.9 s for a 30 s setting) and is marked as virtual
 
 ## Dependencies
 
@@ -240,6 +262,9 @@ The end-to-end test checks:
 | `cloud/.env` | `NODE_MQTT_PASS`, `CLOUD_MQTT_PASS` | broker passwords (generated by `setup_vm.sh`) |
 | | `DASHBOARD_PASSWORD` | turns on dashboard login |
 | | `NODE_LINKS` | water flow between nodes, e.g. `"upstream>downstream"` |
+| | `TWIN_ENABLED` | 1 = the cloud plays the downstream point (default), 0 = off (a real second board) |
+| | `TWIN_LAG_S`, `TWIN_GAIN` | flow delay in seconds (90) and downstream/upstream level ratio (0.9) |
+| twin env | `TWIN_SOURCE`, `TWIN_NODE`, `TWIN_NAME`, `TWIN_BASE_CM` | which node to follow, which to publish as, its display name, base level (1 cm) |
 | | `MONGO_URI` | use an external MongoDB such as Atlas |
 | ingestor env | `TREND_WINDOW_S`, `RISK_HOLD_S` | trend window (180 s) and minimum alert hold time (60 s) |
 

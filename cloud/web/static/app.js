@@ -95,7 +95,7 @@
     const gate = n.gate ? `${n.gate === "closed" ? "Closed" : "Open"} (${esc(gateMode)})` : "–";
     return `<article class="node risk-${risk}${n.online ? "" : " offline"}">
       <div class="node-head">
-        <div><h3>${esc(n.name)}</h3><div class="node-id">${esc(n.node)}${n.ip ? " · " + esc(n.ip) : ""}${n.upstream ? " · fed by " + esc(n.upstream) : ""}</div></div>
+        <div><h3>${esc(n.name)}${String(n.fw || "").startsWith("twin") ? ' <span class="tag-virtual" title="Simulated in the cloud from the upstream readings">Virtual</span>' : ""}</h3><div class="node-id">${esc(n.node)}${n.ip ? " · " + esc(n.ip) : ""}${n.upstream ? " · fed by " + esc(n.upstream) : ""}</div></div>
         <span class="badge risk-${risk}">${n.online ? RISK_LABEL[risk] || risk.toUpperCase() : "OFFLINE"}</span>
       </div>
       <div class="node-body">

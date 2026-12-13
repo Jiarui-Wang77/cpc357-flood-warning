@@ -27,6 +27,24 @@ services:
       NODE_LINKS: ${NODE_LINKS:-upstream>downstream}
     depends_on: [mosquitto, mongo]
 
+  twin:
+    # Virtual downstream node: follows the real upstream board with a flow delay.
+    # Set TWIN_ENABLED=0 in .env once a second physical board is built.
+    build: ./ingestor
+    command: ["python", "twin.py"]
+    restart: unless-stopped
+    environment:
+      MQTT_HOST: mosquitto
+      MQTT_USER: floodcloud
+      MQTT_PASS: ${CLOUD_MQTT_PASS:?set CLOUD_MQTT_PASS in .env}
+      TWIN_ENABLED: ${TWIN_ENABLED:-1}
+      TWIN_SOURCE: ${TWIN_SOURCE:-upstream}
+      TWIN_NODE: ${TWIN_NODE:-downstream}
+      TWIN_NAME: ${TWIN_NAME:-Downstream drain}
+      TWIN_LAG_S: ${TWIN_LAG_S:-90}
+      TWIN_GAIN: ${TWIN_GAIN:-0.9}
+    depends_on: [mosquitto]
+
   web:
     build: ./web
     restart: unless-stopped

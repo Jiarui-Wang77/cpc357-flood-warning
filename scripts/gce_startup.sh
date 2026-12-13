@@ -6,7 +6,7 @@
 #   repo-url         https://github.com/<you>/cpc357-flood-warning.git
 #   node-mqtt-pass   password the NodeMCU boards use   (floodnode)
 #   cloud-mqtt-pass  password the cloud services use   (floodcloud)
-#   demo-minutes     optional: run the node simulator on the VM for N minutes
+#   demo-minutes     optional: run a simulated upstream board on the VM for N minutes
 #   purge-before     optional: ISO time; older data is deleted once (see setup_vm.sh)
 # The script clones the repository (retrying until it exists), writes
 # cloud/.env from the metadata on first boot and runs scripts/setup_vm.sh.
@@ -51,13 +51,14 @@ else
   exit 1
 fi
 
-# Optional demo data: two simulated nodes publish through the real broker (auth + ACL)
+# Optional demo data: a simulated upstream board publishes through the real broker (auth + ACL);
+# the twin service plays the downstream point
 DEMO_MIN="$(md demo-minutes)"
 if [ -n "$DEMO_MIN" ] && [ "$DEMO_MIN" -gt 0 ] 2>/dev/null; then
   SIM_PASS="$(grep '^NODE_MQTT_PASS=' cloud/.env | cut -d= -f2)"
   docker rm -f floodwatch-sim >/dev/null 2>&1 || true
   docker run -d --rm --name floodwatch-sim --network cloud_default \
     -v "$DIR/simulator:/sim:ro" python:3.12-slim \
-    sh -c "pip install -q paho-mqtt==2.2.0 && timeout ${DEMO_MIN}m python /sim/sim_nodes.py --host mosquitto --password $SIM_PASS"
+    sh -c "pip install -q paho-mqtt==2.2.0 && timeout ${DEMO_MIN}m python /sim/sim_nodes.py --host mosquitto --password $SIM_PASS --nodes upstream"
   echo "FLOODWATCH_DEMO_STARTED for $DEMO_MIN minutes"
 fi
