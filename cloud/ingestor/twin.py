@@ -64,8 +64,10 @@ class TwinModel:
     """Pure logic, no MQTT: easy to unit test with a fake clock."""
 
     def __init__(self, node_id="downstream", name="Downstream drain", lag_s=90.0, gain=0.9,
-                 base_cm=1.0, jitter_cm=0.1, cfg=None, rng=None):
+                 base_cm=1.0, jitter_cm=0.03, cfg=None, rng=None):
         self.node_id, self.name = node_id, name
+        # small jitter so the virtual level looks like a sensor, kept well below what could make the
+        # ingestor's early rise-rate estimate (few points) cross the 0.5 cm/min "rising fast" rule
         self.lag_s, self.gain, self.base_cm, self.jitter_cm = lag_s, gain, base_cm, jitter_cm
         self.cfg = dict(cfg or DEFAULT_CFG)
         self.samples: deque[Sample] = deque()

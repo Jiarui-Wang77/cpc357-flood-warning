@@ -96,3 +96,18 @@ def test_payload_matches_the_firmware_fields():
                 "raining", "temp_c", "hum_pct", "state", "gate", "gate_mode", "muted", "rssi", "cfg"):
         assert key in r
     assert r["distance_cm"] == 29.0 and r["level_pct"] == round(1 / 30 * 100, 1)
+
+
+def test_default_jitter_never_looks_like_a_fast_rise():
+    """A flat virtual level must not trip the ingestor's 0.5 cm/min "rising fast" rule, even early on."""
+    from analytics import rise_rate_cm_per_min
+    worst = 0.0
+    for seed in range(300):
+        m = TwinModel(rng=random.Random(seed))           # default jitter
+        pts = []
+        for i in range(36):
+            pts.append((i * 5 / 60, m.reading(i * 5.0, i * 5.0)["level_cm"]))
+            rate = rise_rate_cm_per_min(pts)
+            if rate is not None:
+                worst = max(worst, rate)
+    assert worst < 0.4
