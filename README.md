@@ -266,7 +266,7 @@ The end-to-end test checks:
 | | `TWIN_LAG_S`, `TWIN_GAIN` | flow delay in seconds (90) and downstream/upstream level ratio (0.9) |
 | twin env | `TWIN_SOURCE`, `TWIN_NODE`, `TWIN_NAME`, `TWIN_BASE_CM` | which node to follow, which to publish as, its display name, base level (1 cm) |
 | | `MONGO_URI` | use an external MongoDB such as Atlas |
-| ingestor env | `TREND_WINDOW_S`, `RISK_HOLD_S` | trend window (180 s) and minimum alert hold time (60 s) |
+| ingestor env | `TREND_WINDOW_S`, `RISK_HOLD_S` | trend window (180 s) and minimum alert hold time (20 s) |
 
 ## Troubleshooting
 

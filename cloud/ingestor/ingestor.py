@@ -199,7 +199,7 @@ def main():  # pragma: no cover - wiring only, exercised in the e2e test
                      tz_aware=True)[os.getenv("MONGO_DB", "floodwatch")]
     ingestor = Ingestor(db, parse_links(os.getenv("NODE_LINKS", "upstream>downstream")),
                         window_s=int(os.getenv("TREND_WINDOW_S", "180")),
-                        hold_s=int(os.getenv("RISK_HOLD_S", "60")))
+                        hold_s=int(os.getenv("RISK_HOLD_S", "20")))
 
     client = mqtt.Client(mqtt.CallbackAPIVersion.VERSION2, client_id="floodwatch-ingestor")
     client.username_pw_set(os.getenv("MQTT_USER", "floodcloud"), os.getenv("MQTT_PASS", ""))

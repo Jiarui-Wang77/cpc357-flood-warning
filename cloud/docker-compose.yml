@@ -25,6 +25,7 @@ services:
       MQTT_PASS: ${CLOUD_MQTT_PASS:?set CLOUD_MQTT_PASS in .env}
       MONGO_URI: ${MONGO_URI:-mongodb://mongo:27017}
       NODE_LINKS: ${NODE_LINKS:-upstream>downstream}
+      RISK_HOLD_S: ${RISK_HOLD_S:-20}   # a raised alert is kept at least this long before stepping down
     depends_on: [mosquitto, mongo]
 
   twin:
